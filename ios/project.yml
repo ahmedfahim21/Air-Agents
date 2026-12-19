@@ -25,17 +25,54 @@ targets:
       - path: AirAgents
     dependencies:
       - package: AirAgentsCore
+        product: AirAgentsCore
+      - package: AirAgentsCore
+        product: RelayCore
+      - target: Review
+    entitlements:
+      path: AirAgents/AirAgents.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.devicecheck.appattest-environment: $(APP_ATTEST_ENVIRONMENT)
     info:
       path: AirAgents/Info.plist
       properties:
         CFBundleDisplayName: Air Agents
         UILaunchScreen: {}
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, location, remote-notification]
+        NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [airagents]
+        NSFaceIDUsageDescription: Confirm sensitive actions on your connected accounts.
+        NSMicrophoneUsageDescription: Speak to your agents.
+        NSSpeechRecognitionUsageDescription: Transcribe your voice for messages and captions.
+        NSLocationWhenInUseUsageDescription: Pin agents to places and find nearby agents.
+        NSLocationAlwaysAndWhenInUseUsageDescription: Let your private agents notify you when you arrive.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSMotionUsageDescription: AirPods head tracking lets you face an agent to pick it, and nod or shake to answer it.
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: app.airagents.ios
+        TARGETED_DEVICE_FAMILY: "1"
+      configs:
+        Debug:
+          APP_ATTEST_ENVIRONMENT: development
+        Release:
+          APP_ATTEST_ENVIRONMENT: production
+  Review:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Review
+      - path: AirAgents/ReviewAttributes.swift
+    info:
+      path: Review/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: app.airagents.ios.review
         TARGETED_DEVICE_FAMILY: "1"
 schemes:
   AirAgents:

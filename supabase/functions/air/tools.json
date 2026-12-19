@@ -1,0 +1,15 @@
+{
+  "GMAIL_FETCH_EMAILS": { "tier": 1, "description": "Read email" },
+  "GMAIL_GET_EMAIL": { "tier": 1, "description": "Read a message" },
+  "GOOGLECALENDAR_EVENTS_LIST": {
+    "tier": 1,
+    "description": "Read calendar events"
+  },
+  "GMAIL_CREATE_EMAIL_DRAFT": {
+    "tier": 2,
+    "description": "Create an email draft"
+  },
+  "GMAIL_CREATE_DRAFT": { "tier": 2, "description": "Create an email draft" },
+  "GMAIL_SEND_EMAIL": { "tier": 3, "description": "Send an email" },
+  "GMAIL_REPLY_TO_THREAD": { "tier": 3, "description": "Reply to a thread" }
+}
