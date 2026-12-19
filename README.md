@@ -3,7 +3,35 @@
 Agents that work across your accounts while you get on with your day. They sit around your
 head, speak from where they sit, and never act without your nod.
 
-Early scaffold. Nothing here talks to a model or an account yet.
+[Bindu](https://github.com/mittal-parth/bindu) is the agent runtime. Air Agents owns the iOS
+experience and signed approval gate. The first integration lists bots. It cannot start runs,
+answer Bindu approvals or execute tools. The Bedrock script remains a standalone experiment.
+
+## List bots locally
+
+Use Deno 2. Start Bindu with `pnpm dev:fixture` in its checkout, then run this in Air Agents.
+
+```bash
+BINDU_API_ORIGIN=http://127.0.0.1:3001 deno run --allow-env=BINDU_API_ORIGIN \
+  --allow-net=0.0.0.0:8000,127.0.0.1:3001 supabase/functions/bots/index.ts
+```
+
+In another terminal, request the fixture account's bot list.
+
+```bash
+curl --fail-with-body -H 'Authorization: Bearer fixture-alice' http://localhost:8000/bots
+```
+
+`GET /bots` returns `{"bots":[{"id":"…","name":"…"}]}`. Only use fixture tokens locally.
+For real accounts, set `BINDU_API_ORIGIN` to your trusted Bindu API's HTTPS origin without
+a path and allow that host in Deno. Both services must use the same Supabase Auth project.
+The function forwards the user's access token to [Bindu's bot endpoint](https://github.com/mittal-parth/bindu/blob/main/apps/api/src/http.ts).
+[Bindu verifies the session](https://github.com/mittal-parth/bindu/blob/main/apps/api/src/auth.ts)
+and selects the account. Keep bot IDs opaque and separate from local approval agent UUIDs.
+
+Before enabling writes, Bindu needs to expose the exact pending tool arguments and enforce
+the Air Agents decision before execution, including for scheduled runs. A summary alone
+cannot bind a device signature to the action.
 
 ## Layout
 
@@ -14,7 +42,7 @@ ios/
   project.yml       XcodeGen spec for the app
 supabase/
   functions/        edge functions (Deno) and their shared modules
-.github/workflows/  CI: swift test and deno test on every PR
+.github/workflows/  CI: Swift, Deno and Postgres tests on every PR
 DESIGN.md           visual, sound and gesture language
 TODOS.md            deferred work
 ```
@@ -31,6 +59,13 @@ Functions (needs Deno 2):
 
 ```bash
 cd supabase/functions && deno test
+```
+
+Approval transitions and concurrent answers (PostgreSQL 15+ tools on PATH, run from repo root).
+The script creates and removes a temporary local cluster.
+
+```bash
+bash scripts/testDb.sh
 ```
 
 ## Secrets
