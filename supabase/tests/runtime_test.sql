@@ -14,7 +14,8 @@ begin
   perform public."airSession"(bob,'bob');
   perform public."airData"(alice,'bots','{"bots":[{"id":"bot","name":"Inbox"}]}');
   perform public."airData"(alice,'register','{"token":"apple"}');
-  result:=public."airHook"(p,2,'Draft');
+  perform test.eq('relay tokens',public."airData"(alice,'tokens','{}'),'["apple"]'::jsonb);
+  result:=public."airHook" (p,2,'Draft');
   id:=(result->>'approvalId')::uuid;
   perform test.eq('pending',result,jsonb_build_object('approvalId',id,'decision','pending','created',true,'tokens',jsonb_build_array('apple')));
   perform test.eq('duplicate',public."airHook"(p,1,'Read'),result||'{"created":false,"tokens":[]}'::jsonb);
@@ -41,11 +42,38 @@ begin
   perform test.eq('enrolled',device ? 'id',true);
   perform test.eq('once',public."airData"(alice,'enroll',challenge),'{"error":"invalidChallenge"}'::jsonb);
   perform test.eq('revoke',public."airData"(alice,'revoke',jsonb_build_object('deviceId',device->'id')),'{"status":"revoked"}'::jsonb);
+  perform test.eq('last device protected',public."airData"(alice,'revoke',jsonb_build_object('deviceId',test.id('aliceDevice'))),'{"error":"lastDevice"}'::jsonb);
+  result:=public."airHook"(p||'{"invocationId":"second"}',2,'Draft');
+  perform public."airData"(bob,'cancel','{"botId":"bot","runId":"r"}');
+  perform test.eq('another owner cannot cancel',public."airHook"(p||'{"invocationId":"second"}',2,'Draft')->>'decision','pending');
+  perform public."airData"(alice,'cancel','{"botId":"bot","runId":"r"}');
+  perform test.eq('cancelled',public."airHook"(p||'{"invocationId":"second"}',2,'Draft')->>'decision','deny');
   perform test.eq('private settings',public."airData"(alice,'preferences','{"value":{"captions":true}}'),'{"captions":true}'::jsonb);
   perform test.eq('other owner settings',public."airData"(bob,'preferences','{}'),'{}'::jsonb);
   result:=public."airData"(alice,'publish','{"name":"Museum","description":"Art","instructions":"Guide","latitude":0,"longitude":0}');
-  perform test.eq('public list',public."airData"(bob,'places','{}'),jsonb_build_array(result||'{"name":"Museum","description":"Art","latitude":0,"longitude":0,"mine":false}'::jsonb));
+  perform test.eq('public list',public."airData"(bob,'places','{}'),jsonb_build_array(result||'{"name":"Museum","description":"Art","latitude":0,"longitude":0,"mine":false,"instructions":"Guide"}'::jsonb));
   perform test.eq('owner only',public."airData"(bob,'unpublish',result),'{"error":"notFound"}'::jsonb);
   perform test.eq('removed',public."airData"(alice,'unpublish',result),'{"status":"removed"}'::jsonb);
 end $$;
 reset role;
+
+-- Recovery can be authorized only by the database owner and binds the specific new key.
+set role service_role;
+select test.eq('no admin recovery through API',test.denied($$select engine."authorizeRecovery"(null,null,'')$$),true);
+reset role;
+do $$
+declare
+  uid uuid:=test.id('bob');
+  challenge jsonb;
+  key text:=encode(decode('04'||repeat('65',64),'hex'),'base64');
+  result jsonb;
+begin
+  challenge:=public."airData"(uid,'challenge','{}');
+  perform engine."authorizeRecovery"(uid,(challenge->>'challenge')::uuid,key);
+  result:=public."airData"(uid,'enroll',challenge||jsonb_build_object('publicKey',encode(decode('04'||repeat('33',64),'hex'),'base64'),'name','Phone','keyId','r1'));
+  perform test.eq('wrong replacement key refused',result,'{"error":"voucherRequired"}'::jsonb);
+  challenge:=public."airData"(uid,'challenge','{}');
+  perform engine."authorizeRecovery"(uid,(challenge->>'challenge')::uuid,key);
+  result:=public."airData"(uid,'enroll',challenge||jsonb_build_object('publicKey',key,'name','Phone','keyId','r2'));
+  perform test.eq('only replacement device is live',(select id from public.devices where "ownerId"=uid and "revokedAt" is null),(result->>'id')::uuid);
+end $$;

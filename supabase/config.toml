@@ -1,0 +1,6 @@
+project_id = "air-agents"
+
+# The function checks user sessions with Supabase Auth. Bindu uses a separate
+# server credential on its one callback path.
+[functions.air]
+verify_jwt = false

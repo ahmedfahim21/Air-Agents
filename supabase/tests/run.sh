@@ -43,3 +43,5 @@ select test.eq('race: no request has two winners', (select count(distinct id) fr
 select test.eq('race: the stored answer is the winner''s', (select count(*) from test.wins w join public.actions a using (id) where a.status = w.session), 200::bigint);
 select 'race: ok (' || (select count(*) from test.wins where session = 'approved') || ' approved, ' || (select count(*) from test.wins where session = 'denied') || ' denied)';
 SQL
+
+(cd functions && deno run --allow-run=psql air/integration.ts)

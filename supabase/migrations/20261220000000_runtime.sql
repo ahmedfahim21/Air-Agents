@@ -31,10 +31,22 @@ create trigger "actionEvents" after insert or update of status on public.actions
   for each row execute function engine."recordEvent"();
 
 create table engine.challenges (
+  "recoveryPublicKey" bytea,
   id uuid primary key default gen_random_uuid(),
   "ownerId" uuid not null references auth.users on delete cascade,
   "expiresAt" timestamptz not null default now()+interval '5 minutes'
 );
+-- Database administrator only, after independent account recovery. Authorize
+-- exactly the displayed enrollment code, never the next arbitrary enrollment.
+create function engine."authorizeRecovery"("userId" uuid, challenge uuid, "publicKey" text)
+returns void language plpgsql set search_path='' as $$
+begin
+  update engine.challenges set "recoveryPublicKey"=decode($3,'base64')
+    where id=$2 and "ownerId"=$1 and "expiresAt">now() and "recoveryPublicKey" is null;
+  if not found then raise exception 'Invalid or expired recovery challenge'; end if;
+end $$;
+revoke all on function engine."authorizeRecovery" from public,anon,authenticated,service_role;
+
 alter table public.devices add column "attestKeyId" text unique;
 create table engine.notifications (
   token text primary key,
@@ -81,6 +93,9 @@ begin
       on conflict ("ownerId","botId") do update set "botId"=excluded."botId" returning id into agent;
     select (r.action).* into a from engine."createAction"(uid,agent,args->>'tool',args,
       'server',$2::smallint,$3,args->>'origin') r;
+    if a.tool like 'browser.%' then
+      update public.actions set "expiresAt"=now()+interval '5 minutes' where id=a.id returning * into a;
+    end if;
     insert into engine.invocations values(uid,invocation,a.id);
     created := true;
   elsif a.args <> args then
@@ -89,7 +104,8 @@ begin
 
   if a.status='pending' and a."expiresAt"<=now() then
     update public.actions set status='expired' where id=a.id returning * into a;
-  elsif a.status='approved' and a."answeredAt"<=now()-interval '5 minutes' then
+  elsif a.status='approved' and (a."answeredAt"<=now()-interval '5 minutes' or
+    (a.tool like 'browser.%' and a."expiresAt"<=now())) then
     update public.actions set status='failed',"completedAt"=now(),"resultDetail"='Approved but never started.'
       where id=a.id returning * into a;
   end if;
@@ -120,6 +136,7 @@ create function public."airData"("userId" uuid, operation text, data jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
   uid uuid := $1; item uuid; a public.actions; r record; result jsonb;
+  recovery bytea;
   device uuid := (data->>'deviceId')::uuid;
 begin
   case operation
@@ -139,6 +156,11 @@ begin
       order by t."createdAt" desc limit case when operation='activity' then 200 end
     ) q;
     return result;
+  when 'cancel' then
+    update public.actions set status='expired',"resultDetail"='Run cancelled.'
+      where "ownerId"=uid and args->>'botId'=data->>'botId' and args->>'runId'=data->>'runId'
+      and status in ('pending','approved');
+    return '{}';
   when 'action' then
     select * into a from public.actions where id=(data->>'id')::uuid and "ownerId"=uid;
     if not found then return '{"error":"notFound"}'; end if;
@@ -158,9 +180,13 @@ begin
     return jsonb_build_object('challenge',item);
   when 'enroll' then
     perform pg_advisory_xact_lock(hashtextextended(uid::text,1));
-    delete from engine.challenges where id=(data->>'challenge')::uuid and "ownerId"=uid and "expiresAt">now();
+    delete from engine.challenges where id=(data->>'challenge')::uuid and "ownerId"=uid and "expiresAt">now() returning "recoveryPublicKey" into recovery;
     if not found then return '{"error":"invalidChallenge"}'; end if;
-    if exists(select from public.devices where "ownerId"=uid) and not exists(
+    if recovery is not null and recovery=decode(data->>'publicKey','base64') then
+      update public.devices set "revokedAt"=now() where "ownerId"=uid and "revokedAt" is null;
+      delete from engine.challenges where "ownerId"=uid;
+      delete from engine.notifications where "ownerId"=uid;
+    elsif exists(select from public.devices where "ownerId"=uid) and not exists(
       select from public.devices where "ownerId"=uid and id=(data->>'voucherId')::uuid and "revokedAt" is null
     ) then return '{"error":"voucherRequired"}'; end if;
     insert into public.devices ("ownerId",name,"publicKey","attestKeyId")
@@ -168,9 +194,13 @@ begin
     return jsonb_build_object('id',item);
   when 'revoke' then
     perform pg_advisory_xact_lock(hashtextextended(uid::text,1));
+    if not exists(select from public.devices where "ownerId"=uid and id<>device and "revokedAt" is null)
+      then return '{"error":"lastDevice"}'; end if;
     update public.devices set "revokedAt"=now() where id=device and "ownerId"=uid and "revokedAt" is null;
     if not found then return '{"error":"notFound"}'; end if;
     return '{"status":"revoked"}';
+  when 'tokens' then
+    return (select coalesce(jsonb_agg(token),'[]') from engine.notifications where "ownerId"=uid);
   when 'register' then
     insert into engine.notifications values(data->>'token',uid)
       on conflict (token) do update set "ownerId"=excluded."ownerId";
@@ -186,7 +216,7 @@ begin
       (data->>'latitude')::float8,(data->>'longitude')::float8) returning id into item;
     return jsonb_build_object('id',item);
   when 'places' then
-    return (select coalesce(jsonb_agg((to_jsonb(p)-'ownerId'-'instructions') ||
+    return (select coalesce(jsonb_agg((to_jsonb(p)-'ownerId') ||
       jsonb_build_object('mine',p."ownerId"=uid) order by p.name),'[]') from engine.places p);
   when 'place' then
     return coalesce((select jsonb_build_object('name',name,'instructions',instructions)

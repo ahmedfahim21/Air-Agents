@@ -23,7 +23,8 @@ jobs:
       - uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - run: deno test
+      - run: deno run --allow-read=ios scripts/toolRegistry.ts --check
+      - run: deno check air/index.ts && deno lint air && deno test
         working-directory: supabase/functions
 
   database:
@@ -39,9 +40,23 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 10
     steps:
       - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
       - run: supabase/tests/run.sh
         env:
           PGHOST: 127.0.0.1
           PGUSER: postgres
           PGPASSWORD: local-ci-only
           PGDATABASE: postgres
+
+  apple:
+    name: iPhone, Live Activity and Mac relay
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path ios/AirAgentsCore
+      - run: swift test --package-path mac
+      - run: brew install xcodegen
+      - run: xcodegen generate && xcodebuild -scheme AirAgents -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+        working-directory: ios

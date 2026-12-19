@@ -2,7 +2,8 @@
   "version": "5",
   "specifiers": {
     "jsr:@std/assert@1": "1.0.19",
-    "jsr:@std/internal@^1.0.12": "1.0.14"
+    "jsr:@std/internal@^1.0.12": "1.0.14",
+    "npm:node-app-attest@2.2.0": "2.2.0"
   },
   "jsr": {
     "@std/assert@1.0.19": {
@@ -15,9 +16,53 @@
       "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
     }
   },
+  "npm": {
+    "@cto.af/wtf8@1.0.1": {
+      "integrity": "sha512-kl6pH/D6SOCqArCVBcx7E45urbzBAPNr4xkMMaRAjrFSeI3y/s2+x78x5H0/UNr6F4GCgdxooTutPCNRymVzMg=="
+    },
+    "@noble/hashes@2.5.1": {
+      "integrity": "sha512-mhnBGOEFngMqupzVZ3fN0kiDrb5SMM9mXnG3FE4FlUSR+wRlaUr1P5GGvTc7aaiZfW5ZtDwPMILuy7IyNpIE4g=="
+    },
+    "@peculiar/utils@4.1.1": {
+      "integrity": "sha512-Iw+pcp/fKEmKFhM3GCBXWBnfI/KvgZiAnquogvkQf+ExvrVSaj6H0Exa3nU0LgyNRpgnOFyFFpm4T2jAcvbJ0Q=="
+    },
+    "asn1js@4.1.0": {
+      "integrity": "sha512-kcL7adqQpfp+n+18Hh43X5bmN97JSULs26OpJSycfQA6pWXxxPUgMZc+SqfmB3im32zno+u2qxCd7fTJxVai+A==",
+      "dependencies": [
+        "@peculiar/utils"
+      ]
+    },
+    "bytestreamjs@3.0.0": {
+      "integrity": "sha512-QJYdJHpGNj4dAfRrgQAu8V5OEFVgiALJ8YFR4c1BuNYzvoDU86yEg+9SXu/AbGyMaLAn17qdMmwsCc2Ry2nHPg=="
+    },
+    "cbor2@2.4.2": {
+      "integrity": "sha512-fuz4FXnURAEvtFA8rS+3R85eSZAKZRL4vI9AU6eokOE1TghPsp7WZSh+VvB/3ltKaWZreWtjR/kahn/ogmsgsQ==",
+      "dependencies": [
+        "@cto.af/wtf8"
+      ]
+    },
+    "node-app-attest@2.2.0": {
+      "integrity": "sha512-tgg0Asa74NrFU+S1kfX72UjuS2eLx3DpLpM+FPaopsVZntGeZXdDnyC1WE5mXAWfOUSJ3br4gZqQV3wBMI+w9Q==",
+      "dependencies": [
+        "asn1js",
+        "cbor2",
+        "pkijs"
+      ]
+    },
+    "pkijs@4.0.1_asn1js@4.1.0": {
+      "integrity": "sha512-hs6jHBg+Y9ZZ9r5w2CHnKXkGPOr3qWfkLfnZGlbNkP2hceGZ6EgjnTS7tqwbugHXx5mCqoSf4TUH2nu1diirnA==",
+      "dependencies": [
+        "@noble/hashes",
+        "@peculiar/utils",
+        "asn1js",
+        "bytestreamjs"
+      ]
+    }
+  },
   "workspace": {
     "dependencies": [
-      "jsr:@std/assert@1"
+      "jsr:@std/assert@1",
+      "npm:node-app-attest@2.2.0"
     ]
   }
 }
