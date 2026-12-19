@@ -10,6 +10,10 @@ sql -f tests/prelude.sql
 for migration in migrations/*.sql; do sql -f "$migration"; done
 sql -f tests/actions_test.sql >/dev/null
 echo "state machine: ok"
+sql -f tests/runtime_test.sql >/dev/null
+echo "runtime: ok"
+sql -f tests/relay_test.sql >/dev/null
+echo "relay: ok"
 
 # Two sessions answer the same 200 requests at once, one approving, one refusing. Each request
 # must end with exactly one answer, and exactly one session must have been told it won.

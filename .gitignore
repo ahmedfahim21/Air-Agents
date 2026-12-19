@@ -10,3 +10,6 @@ supabase/.temp/
 .env.*
 !.env.example
 .gstack/
+
+# Independent checkout of the agent runtime fork
+/bindu/
