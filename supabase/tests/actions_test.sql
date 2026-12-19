@@ -90,12 +90,12 @@ end $$;
 do $$
 declare x public.actions; y public.actions; z public.actions;
 begin
-  select (r).action into x from engine."createAction"(test.id('alice'), test.id('aliceAgent'), 't', '{"a": 1, "b": 2}', 'server', 2::smallint, 's', 'conversation') r;
-  select (r).action into y from engine."createAction"(test.id('alice'), test.id('aliceAgent'), 't', '{"b":2,"a":1}', 'server', 2::smallint, 's', 'conversation') r;
-  select (r).action into z from engine."createAction"(test.id('alice'), test.id('aliceAgent'), 't', '{"a": 1, "b": 3}', 'server', 2::smallint, 's', 'conversation') r;
+  select (r.action).* into x from engine."createAction"(test.id('alice'), test.id('aliceAgent'), 't', '{"a": 1, "b": 2}', 'server', 2::smallint, 's', 'conversation') r;
+  select (r.action).* into y from engine."createAction"(test.id('alice'), test.id('aliceAgent'), 't', '{"b":2,"a":1}', 'server', 2::smallint, 's', 'conversation') r;
+  select (r.action).* into z from engine."createAction"(test.id('alice'), test.id('aliceAgent'), 't', '{"a": 1, "b": 3}', 'server', 2::smallint, 's', 'conversation') r;
   perform test.eq('hash: key order does not matter', x."argsHash", y."argsHash");
   perform test.eq('hash: a changed value changes it', x."argsHash" <> z."argsHash", true);
-  select (r).action into z from engine."createAction"(test.id('alice'), test.id('aliceAgent'), 'u', '{"a": 1, "b": 2}', 'server', 2::smallint, 's', 'conversation') r;
+  select (r.action).* into z from engine."createAction"(test.id('alice'), test.id('aliceAgent'), 'u', '{"a": 1, "b": 2}', 'server', 2::smallint, 's', 'conversation') r;
   perform test.eq('hash: a changed tool changes it', x."argsHash" <> z."argsHash", true);
 end $$;
 
@@ -202,7 +202,7 @@ begin
   select * into r from engine."completeAction"(test.id('alice'), a.id, 'executed');
   perform test.eq('complete while pending', (r.outcome, (r.action).status), ('notExecuting', 'pending'));
 
-  select (x).action into before from engine."answerAction"(test.id('alice'), a.id, a."argsHash", 'approved', 'nod') x;
+  select (x.action).* into before from engine."answerAction"(test.id('alice'), a.id, a."argsHash", 'approved', 'nod') x;
   select * into r from engine."claimAction"(test.id('bob'), a.id);
   perform test.eq('claim by another user', (r.outcome, r.action is null), ('notFound', true));
 
@@ -275,6 +275,7 @@ begin
 end $$;
 
 -- Privileges -----------------------------------------------------------------------------------
+reset role;
 create function test.denied(sql text) returns boolean language plpgsql as $$
 begin
   execute sql;
@@ -283,6 +284,7 @@ exception when insufficient_privilege then
   return true;
 end $$;
 
+set role service_role;
 select test.eq('service role cannot update actions', test.denied($$update public.actions set status = 'approved'$$), true);
 select test.eq('service role cannot insert actions', test.denied($$insert into public.actions ("ownerId", "agentId", tool, args, "argsHash", executor, tier, summary, origin, status, "expiresAt") select "ownerId", "agentId", tool, args, "argsHash", executor, tier, summary, origin, 'approved', now() from public.actions limit 1$$), true);
 select test.eq('service role cannot delete actions', test.denied($$delete from public.actions$$), true);

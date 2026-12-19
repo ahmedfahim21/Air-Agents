@@ -30,7 +30,8 @@ SQL
 }
 answer approved & first=$!
 answer denied & second=$!
-wait "$first" "$second"
+wait "$first"
+wait "$second"
 sql -t -A <<'SQL'
 select test.eq('race: every request was answered', (select count(*) from public.actions a join test.race r using (id) where a.status in ('approved', 'denied')), 200::bigint);
 select test.eq('race: one winner per request', (select count(*) from test.wins), 200::bigint);
