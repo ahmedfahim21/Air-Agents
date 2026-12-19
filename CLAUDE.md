@@ -9,10 +9,9 @@ and code forward from it; never edit it.
 
 ## Architecture (decided)
 
-- Model: Claude on AWS Bedrock. Speech: Sarvam where a hosted service is needed. No ElevenLabs.
-- Integrations: Composio, called only through one tools module. Apple services connect on the device.
-- Backend: Supabase, fresh project. Four edge functions (`turn`, `approvals`, `connections`,
-  `runs`) over `_shared/` modules. Nothing outside the provider module knows which model vendor is used.
+- Bindu owns the model harness. Apple handles speech on the phone. The Bedrock script is standalone.
+- Integrations: Composio through the Bindu fork. Apple services connect on the device.
+- Backend: use the Supabase air function and shared OAuth with Bindu. Keep the nested fork independent.
 - Approvals: a Postgres state machine (pending, approved, denied, expired, executing, executed,
   failed, unknown) changed only through stored procedures callable by the service role. Direct
   table writes are denied. Every write, including phone tools, gets an action row first.

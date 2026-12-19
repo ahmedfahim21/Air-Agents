@@ -1,99 +1,120 @@
 # Air Agents
 
-Agents that work across your accounts while you get on with your day. They sit around your
-head, speak from where they sit, and never act without your nod.
+Air Agents is an iPhone client for [our Bindu fork](https://github.com/ahmedfahim21/bindu/tree/codex/pre-execution-approval).
+Bindu owns bots, schedules, model calls, connected accounts and conversation history.
+Air Agents owns spatial audio, captions, places, device trust, notifications and the approval ledger.
+The Bindu PWA can also start conversations. When external review is enabled it defers tool decisions to the configured authority.
 
-[Bindu](https://github.com/mittal-parth/bindu) is the agent runtime. Air Agents owns the iOS
-experience and signed approval gate. The first integration lists bots. It cannot start runs,
-answer Bindu approvals or execute tools. The Bedrock script remains a standalone experiment.
+## Run the checks
 
-## List bots locally
-
-Use Deno 2. Start Bindu with `pnpm dev:fixture` in its checkout, then run this in Air Agents.
-
-```bash
-BINDU_API_ORIGIN=http://127.0.0.1:3001 deno run --allow-env=BINDU_API_ORIGIN \
-  --allow-net=0.0.0.0:8000,127.0.0.1:3001 supabase/functions/bots/index.ts
-```
-
-In another terminal, request the fixture account's bot list.
+Use Deno 2, Postgres 17 tools on PATH, Swift 6, Node 24 and the fork's pinned pnpm.
+Run from the Air-Agents root. The Postgres script uses a temporary cluster and removes it on exit.
 
 ```bash
-curl --fail-with-body -H 'Authorization: Bearer fixture-alice' http://localhost:8000/bots
-```
-
-`GET /bots` returns `{"bots":[{"id":"…","name":"…"}]}`. Only use fixture tokens locally.
-For real accounts, set `BINDU_API_ORIGIN` to your trusted Bindu API's HTTPS origin without
-a path and allow that host in Deno. Both services must use the same Supabase Auth project.
-The function forwards the user's access token to [Bindu's bot endpoint](https://github.com/mittal-parth/bindu/blob/main/apps/api/src/http.ts).
-[Bindu verifies the session](https://github.com/mittal-parth/bindu/blob/main/apps/api/src/auth.ts)
-and selects the account. Keep bot IDs opaque and separate from local approval agent UUIDs.
-
-Before enabling writes, Bindu needs to expose the exact pending tool arguments and enforce
-the Air Agents decision before execution, including for scheduled runs. A summary alone
-cannot bind a device signature to the action.
-
-## Layout
-
-```
-ios/
-  AirAgents/        the app: SwiftUI screens only
-  AirAgentsCore/    Swift package, no UIKit: gestures, geo, approval client, models
-  project.yml       XcodeGen spec for the app
-supabase/
-  functions/        edge functions (Deno) and their shared modules
-.github/workflows/  CI: Swift, Deno and Postgres tests on every PR
-DESIGN.md           visual, sound and gesture language
-TODOS.md            deferred work
-```
-
-## Run the tests
-
-Core package (needs Xcode with its licence accepted, or any Swift 6 toolchain that ships Swift Testing):
-
-```bash
-swift test --package-path ios/AirAgentsCore
-```
-
-Functions (needs Deno 2):
-
-```bash
-cd supabase/functions && deno test
-```
-
-Approval transitions and concurrent answers (PostgreSQL 15+ tools on PATH, run from repo root).
-The script creates and removes a temporary local cluster.
-
-```bash
+(cd supabase/functions && deno check air/index.ts && deno lint air && deno test)
 bash scripts/testDb.sh
+deno run --allow-read=ios scripts/toolRegistry.ts --check
+swift test --package-path ios/AirAgentsCore
+swift test --package-path mac
+swift build -c release --package-path mac
 ```
 
-## Secrets
+The SQL suite runs access, expiry, recovery and concurrency cases. Its integration test drives the
+HTTP handler through a real Postgres database using a local psql transport and simulated sign-in.
+The Apple-only relay tests run on macOS.
 
-Copy `.env.example` to `.env` and fill it in. `.env` is git-ignored.
+## Run with Bindu
+
+Keep the independent checkout in the ignored `bindu/` directory. Skip cloning if already present.
 
 ```bash
-cp .env.example .env
+git clone --branch codex/pre-execution-approval https://github.com/ahmedfahim21/bindu.git bindu
+cd bindu
+pnpm install --frozen-lockfile
 ```
 
-Live call to the model (needs `AWS_BEARER_TOKEN_BEDROCK` and `BEDROCK_MODEL_ID` in `.env`):
+For a local fixture, set `BINDU_APPROVAL_HOOK_URL=http://127.0.0.1:8000/air/hooks`
+and a disposable `BINDU_APPROVAL_HOOK_SECRET` in the Bindu shell, then run `pnpm dev:fixture`.
+From the Air-Agents root run `deno run --allow-net=127.0.0.1:3001 scripts/testBindu.ts`.
+It creates a fixture bot, streams a conversation and checks that a second account cannot read it.
+This test exercises the gateway with Bindu fixture identities. It does not use live Supabase sessions.
+
+For real accounts, copy `.env.example` to `.env` only if you do not already have one.
+Keep all credentials out of Git. Configure the same Supabase Auth project for Bindu and Air Agents.
+Enable Google OAuth with the redirect `airagents://auth/callback`. Apply the SQL migrations in order
+to a fresh development project. The API uses Supabase Auth and service-only PostgREST procedures.
+Set `BINDU_API_ORIGIN` to the trusted API origin, without a path. On Bindu set
+`BINDU_APPROVAL_HOOK_URL` to the reachable Air function URL ending in `/air/hooks` and configure
+the same high-entropy hook secret in both server environments. Bindu needs its own provider settings.
+Keep external review enabled for the full lifetime of runs and schedules.
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net scripts/tryBedrock.ts
+cd supabase/functions
+deno run --env-file=../../.env --allow-env --allow-net air/index.ts
 ```
 
-## Run the app
+The direct server listens on port 8000 under `/air`. The app uses `/functions/v1/air` on its
+Supabase project. In local containers, loopback refers to the container itself.
+The legacy read-only `/bots` function is separate. The Bedrock script is an independent experiment.
 
-Needs Xcode, XcodeGen and iOS 26. Set `DEVELOPMENT_TEAM` in `ios/project.yml` to your own team first.
+## Run the iPhone app
+
+Use Xcode with the iOS 26 SDK or later and XcodeGen. Set your signing team in `ios/project.yml`.
+Enable App Attest, push notifications and the required app and extension identifiers for your team.
+Use a separate development project with `APPLE_ENVIRONMENT=development` for Debug builds.
 
 ```bash
-brew install xcodegen
+cd ios
+xcodegen generate
+open AirAgents.xcodeproj
 ```
+
+Enter the project URL and publishable key, sign in and enroll the first phone in Settings → Devices.
+For a second phone, sign the displayed code on an existing device. Enable notifications on each phone.
+Use Settings for captions, gestures, speech and connected apps. Review full details before approving.
+The Lock Screen opens the review for approvals. External actions need Face ID on an enrolled device.
+Always location access is optional for background arrivals. Private coordinates stay on the phone.
+Published locations and instructions are visible to other signed-in users. Inspect the instructions before importing.
+
+## Approval lifecycle
+
+The hook reviews the exact owner, bot, run, tool, version, connection and arguments. Review is repeatable.
+Only the successful claim authorizes dispatch. An uncertain attempt is never automatically replayed.
+A later receipt can resolve an unknown outcome. Interactive requests expire in ten minutes, background
+requests in a day and browser reviews in five minutes. Activity and approval reads reconcile deadlines.
+Use the service-owned `engine."sweepActions"()` for scheduled housekeeping when clients are offline.
+
+The policy is in `supabase/functions/air/tools.json`. Unknown tools require a signed decision.
+After editing the registry run `deno run --allow-write=ios scripts/toolRegistry.ts`.
+The API checks the OAuth session before accepting user requests. Only the hook accepts a server bearer secret.
+APNs delivery is best effort. The inbox remains authoritative if a notification fails.
+
+If every phone is lost, the administrator must independently verify identity and the replacement
+phone's displayed enrollment code. Only then can the database owner call
+`engine."authorizeRecovery"(userId, challenge, publicKey)` with the UUID and the two parts of the code.
+Finish recovery on that phone within five minutes. Successful recovery revokes every former device
+and removes push registrations. Re-enable notifications afterward.
+
+## Mac relay
+
+The optional macOS command handles Claude Code PreToolUse requests. Set `AIR_OWNER_ID` to the
+Supabase user UUID, `AIR_API_URL` to the HTTPS Air function URL and `AIR_ACCESS_TOKEN` to a fresh
+OAuth access token in the hook's environment. Refresh the access token when it expires. Never put
+the token in a settings file.
 
 ```bash
-cd ios && xcodegen generate && open AirAgents.xcodeproj
+swift build --package-path mac -c release
+mac/.build/release/air-relay pair
 ```
 
-## AI tools
+Open Settings → Mac relay on the phone. Exchange the two public codes directly and compare both
+fingerprints before approving anything. Configure a Claude Code command hook for PreToolUse with
+the absolute path to `air-relay` followed by `hook` and a 120-second timeout. The CLI waits up to
+100 seconds. A missing or invalid response denies the tool. The server receives encrypted payloads
+and routing metadata. Use `air-relay unpair` and unpair on the phone to remove the shared key.
 
-Built with Claude Code.
+## Device checks still required
+
+Exercise real Apple attestation and APNs, AirPods and microphone interruptions, geofence delivery,
+a real connected-app action, and a scheduled run with the phone locked. Check that a second attempt
+cannot execute the same request. Verify the paired hook inside Claude Code before relying on it.
