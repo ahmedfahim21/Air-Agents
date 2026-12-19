@@ -25,3 +25,23 @@ jobs:
           deno-version: v2.x
       - run: deno test
         working-directory: supabase/functions
+
+  database:
+    name: Approval state machine
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local-ci-only
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: supabase/tests/run.sh
+        env:
+          PGHOST: 127.0.0.1
+          PGUSER: postgres
+          PGPASSWORD: local-ci-only
+          PGDATABASE: postgres
